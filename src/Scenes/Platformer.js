@@ -11,9 +11,13 @@ class Platformer extends Phaser.Scene {
         this.JUMP_VELOCITY = -600;
         this.PARTICLE_VELOCITY = 50;
         this.SCALE = 2.0;
+
+        this.PU_TIMER = 0;
+        this.ANIM_TIMER = 0;
     }
 
     create() {
+
         // Create a new tilemap game object which uses 18x18 pixel tiles, and is
         // 45 tiles wide and 25 tiles tall.
         this.map = this.add.tilemap("platformer-level-1", 18, 18, 45, 25);
@@ -31,21 +35,108 @@ class Platformer extends Phaser.Scene {
             collides: true
         });
 
-        // TODO: Add createFromObjects here
+        // Find coins in the "Objects" layer in Phaser
+        // Look for them by finding objects with the name "coin"
+        // Assign the coin texture from the tilemap_sheet sprite sheet
+        // Phaser docs:
+        // https://newdocs.phaser.io/docs/3.80.0/focus/Phaser.Tilemaps.Tilemap-createFromObjects
+
+        this.coins = this.map.createFromObjects("Objects", {
+            name: "coin",
+            key: "tilemap_sheet",
+            frame: 151
+        });
+
+        this.spawn = this.map.createFromObjects("Objects", {
+            name: "spawn",
+            key: "tilemap_sheet",
+            frame: 131
+        });
+
+        this.powerup = this.map.createFromObjects("Objects", {
+            name: "powerup",
+            key: "tilemap_sheet",
+            frame: 128
+        });
         
 
-        // TODO: Add turn into Arcade Physics here
-        
+        // Since createFromObjects returns an array of regular Sprites, we need to convert 
+        // them into Arcade Physics sprites (STATIC_BODY, so they don't move) 
+        this.physics.world.enable(this.coins, Phaser.Physics.Arcade.STATIC_BODY);
+        this.physics.world.enable(this.powerup, Phaser.Physics.Arcade.STATIC_BODY);
+
+
+        // Create a Phaser group out of the array this.coins
+        // This will be used for collision detection below.
+        this.coinGroup = this.add.group(this.coins);
+
+        this.coinAnims = [];
+
+        for (let coin of this.coins) {
+
+            console.log(coin.frame.name);
+            coin.setFrame(152),
+            console.log(coin.frame.name);
+
+            this.coinAnims.push(this.tweens.add({
+                targets: coin,
+                duration: 100,
+                yoyo: true,
+                repeat: -1,
+                onComplet: () => {
+                    if (coin.frame.name == "151") {
+                        coin.setFrame(152)
+                    } else {
+                        coin.setFrame(151)
+                    }
+                }
+            }));
+        }
+
+        //coin vfx
+        let coinVFX = this.add.particles(0, 0, "kenny-particles", {
+                frame: ["star_06.png", "star_07.png"],
+                color: [0xecf542, 0xf5d442, 0xf5ad42],
+                //colorEase: "linear",
+                x: {min: -5, max: 5},
+                y: {min: -5, max: 5},
+                speedX: {min: -100, max: 100},
+                speedY: {min: -100, max: 100},
+                gravityX: 0,
+                gravityY: 200,
+                scale: {start: 0.05, end: 0.01},
+                alpha: {start: 1, end: 0.2},
+                duration: 250,
+                lifespan: 250,
+                frequency: 10,
+                quantity: 1,
+                //blendMode: "ADD"
+        });
+        coinVFX.stop();
 
         // set up player avatar
-        my.sprite.player = this.physics.add.sprite(30, 345, "platformer_characters", "tile_0000.png");
+        my.sprite.player = this.physics.add.sprite(this.spawn[0].x, this.spawn[0].y, "platformer_characters", "tile_0000.png");
         my.sprite.player.setCollideWorldBounds(true);
 
         // Enable collision handling
         this.physics.add.collider(my.sprite.player, this.groundLayer);
 
-        // TODO: Add coin collision handler
-        
+        // Handle collision detection with coins
+        this.physics.add.overlap(my.sprite.player, this.coinGroup, (obj1, obj2) => {
+            obj2.destroy(); // remove coin on overlap
+            coinVFX.start();
+            coinVFX.x = obj1.x;
+            coinVFX.y = obj1.y;
+
+            this.collectedCoins += 1;
+            this.coinsText.setText("COINS : " + this.collectedCoins);
+        });        
+
+        this.physics.add.overlap(my.sprite.player, this.powerup, (obj1, obj2) => {
+            obj2.destroy();
+            this.PU_TIMER += 5;
+            this.JUMP_VELOCITY -= 1000;
+        });
 
         // set up Phaser-provided cursor key input
         cursors = this.input.keyboard.createCursorKeys();
@@ -58,33 +149,80 @@ class Platformer extends Phaser.Scene {
             this.physics.world.debugGraphic.clear()
         }, this);
 
-        // TODO: Add movement vfx here
-        
+        my.vfx.walking = this.add.particles(0, 0, "kenny-particles", {
+            frame: ['smoke_03.png', 'smoke_09.png'],
+            random: true,
+            scale: {start: 0.01, end: 0.03},
+            //maxAliveParticles: 8,
+            lifespan: 350,
+            gravityY: -400,
+            alpha: {start: 1, end: 0.1}, 
+        });
 
-        // TODO: add camera code here
-        
+        my.vfx.walking.stop();        
+
+        // total coins camera display stuff
+
+        this.coinsText = this.add.bitmapText(25,25, "CossetteTexte", "COINS: 0");
+        this.collectedCoins = 0;
+
+        this.cameras.main.setBounds(0, 0, this.map.widthInPixels, this.map.heightInPixels);
+        this.cameras.main.startFollow(my.sprite.player, true, 0.25, 0.25); // (target, [,roundPixels][,lerpX][,lerpY])
+        this.cameras.main.setDeadzone(50, 50);
+        this.cameras.main.setZoom(this.SCALE);
+        this.cameras.main.ignore(this.coinsText);
+
+        this.cameras.UICam = this.cameras.add(0, 0, 150, 100)
 
     }
 
-    update() {
+    update(t, delta) {
+
+        let dt = delta/1000
+
+        if (this.PU_TIMER > 0) {
+            this.PU_TIMER -= dt;
+            console.log(this.PU_TIMER);
+            if (this.PU_TIMER <= 0) {
+                this.JUMP_VELOCITY += 1000;
+            }
+        }
+
         if(cursors.left.isDown) {
             my.sprite.player.setAccelerationX(-this.ACCELERATION);
             my.sprite.player.resetFlip();
             my.sprite.player.anims.play('walk', true);
-            // TODO: add particle following code here
+            my.vfx.walking.startFollow(my.sprite.player, my.sprite.player.displayWidth/2-10, my.sprite.player.displayHeight/2-5, false);
 
+            my.vfx.walking.setParticleSpeed(this.PARTICLE_VELOCITY, 0);
+
+            if (my.sprite.player.body.blocked.down) {
+
+                my.vfx.walking.start();
+
+            }            
+        
         } else if(cursors.right.isDown) {
             my.sprite.player.setAccelerationX(this.ACCELERATION);
             my.sprite.player.setFlip(true, false);
             my.sprite.player.anims.play('walk', true);
-            // TODO: add particle following code here
+            my.vfx.walking.startFollow(my.sprite.player, my.sprite.player.displayWidth/2-10, my.sprite.player.displayHeight/2-5, false);
+
+            my.vfx.walking.setParticleSpeed(this.PARTICLE_VELOCITY, 0);
+
+            if (my.sprite.player.body.blocked.down) {
+
+                my.vfx.walking.start();
+
+            }
 
         } else {
             // Set acceleration to 0 and have DRAG take over
             my.sprite.player.setAccelerationX(0);
             my.sprite.player.setDragX(this.DRAG);
             my.sprite.player.anims.play('idle');
-            // TODO: have the vfx stop playing
+            my.vfx.walking.stop();
+
         }
 
         // player jump
@@ -93,6 +231,7 @@ class Platformer extends Phaser.Scene {
             my.sprite.player.anims.play('jump');
         }
         if(my.sprite.player.body.blocked.down && Phaser.Input.Keyboard.JustDown(cursors.up)) {
+            console.log("JV", this.JUMP_VELOCITY);
             my.sprite.player.body.setVelocityY(this.JUMP_VELOCITY);
         }
 
