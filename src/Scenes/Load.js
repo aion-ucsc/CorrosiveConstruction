@@ -11,7 +11,8 @@ class Load extends Phaser.Scene {
 
         // Load tilemap information
         this.load.image("tilemap_tiles", "tilemap_packed.png");                         // Packed tilemap
-        this.load.tilemapTiledJSON("platformer-level-1", "platformer-level-1.tmj");   // Tilemap in JSON
+        this.load.tilemapTiledJSON("platformer-level-1", "platformer-level-1.tmj");
+        this.load.tilemapTiledJSON("platformer-rising-acid", "platformer-rising-acid.tmj");   // Tilemap in JSON
 
         // Load the tilemap as a spritesheet
         this.load.spritesheet("tilemap_sheet", "tilemap_packed.png", {
@@ -19,15 +20,20 @@ class Load extends Phaser.Scene {
             frameHeight: 18
         });
 
-        // Oooh, fancy. A multi atlas is a texture atlas which has the textures spread
-        // across multiple png files, so as to keep their size small for use with
-        // lower resource devices (like mobile phones).
-        // kenny-particles.json internally has a list of the png files
         // The multiatlas was created using TexturePacker and the Kenny
         // Particle Pack asset pack.
         this.load.multiatlas("kenny-particles", "kenny-particles.json");
         
         this.load.bitmapFont('CossetteTexte', "CossetteTexte-Bitmap_0.png", "CossetteTexte-Bitmap.fnt");
+
+        this.load.image("bg", "bg.png");
+        this.load.image("end", "endscreen.png");
+
+        this.load.audio("jumpSound", "jumpsound.wav");
+        this.load.audio("flySound", "flyingsound.wav");
+        this.load.audio("chestSound", "chestcollectsound.wav");
+        this.load.audio("loseSound", "losesound.wav");
+        this.load.audio("winSound", "winsound.wav");
 
     }
 
@@ -36,8 +42,8 @@ class Load extends Phaser.Scene {
             key: 'walk',
             frames: this.anims.generateFrameNames('platformer_characters', {
                 prefix: "tile_",
-                start: 0,
-                end: 1,
+                start: 24,
+                end: 26,
                 suffix: ".png",
                 zeroPad: 4
             }),
@@ -49,7 +55,7 @@ class Load extends Phaser.Scene {
             key: 'idle',
             defaultTextureKey: "platformer_characters",
             frames: [
-                { frame: "tile_0000.png" }
+                { frame: "tile_0025.png" }
             ],
             repeat: -1
         });
@@ -58,12 +64,12 @@ class Load extends Phaser.Scene {
             key: 'jump',
             defaultTextureKey: "platformer_characters",
             frames: [
-                { frame: "tile_0001.png" }
+                { frame: "tile_0024.png" }
             ],
         });
 
          // ...and pass to the next Scene
-         this.scene.start("platformerScene");
+         this.scene.start("toxictilesScene");
     }
 
     // Never get here since a new scene is started in create()
